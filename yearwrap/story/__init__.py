@@ -16,6 +16,7 @@ class Look:
     def __init__(self, period):
         self.year = period.year
         self.period = period
+        self.colors = {}  # person id: position of their color, the same on every page
 
 
 def num(value):

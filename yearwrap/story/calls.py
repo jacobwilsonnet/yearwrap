@@ -12,7 +12,7 @@ def build(s, past, look):
     before = past.get(look.year - 1)
     if before and before["since"]:
         before = None
-    return [page for page in (_time(s, before, look), _when(s), _tag(s)) if page]
+    return [page for page in (_time(s, before, look), _people(s, look), _when(s), _tag(s)) if page]
 
 
 def _time(s, before, look):
@@ -35,6 +35,17 @@ def _time(s, before, look):
     return {"kind": "calls", "value": round(minutes / 60 if hours else minutes), "unit": "hours on calls" if hours else "minutes on calls",
             "line": line, "longest": longest["seconds"] / 3600,
             "note": "Your longest was %s%s." % (duration(longest["seconds"]), who), "rows": rows}
+
+
+def _people(s, look):
+    people = s["people"][:8]
+    if len(people) < 3:
+        return None
+    often = max(s["people"], key=lambda p: p["calls"])
+    line = "Bigger bubble, more time. You talked to %s most often, %s." % (first_name(often), plural(often["calls"], "time"))
+    return {"kind": "bubbles", "title": "Your top people on calls", "line": line, "bubbles": [
+        {"label": first_name(p, 14), "n": p["seconds"], "value": duration(p["seconds"]),
+         "color": look.colors.get(p["id"], 5) if look.colors else i} for i, p in enumerate(people)]}
 
 
 def _when(s):

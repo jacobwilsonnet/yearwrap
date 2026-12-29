@@ -6,6 +6,8 @@ from yearwrap.story.messages import cast
 
 def build(look, stats, past, sources):
     """stats is {source id: stats}. past is {year: {source id: stats}}."""
+    if "messages" in stats:
+        look.colors = {row["id"]: i for i, row in enumerate(stats["messages"]["cast"]) if "id" in row}
     pages = [{"kind": "cover", "line": "Your year in " + " and ".join(stats)}]
     for source in sources:
         if source.id in stats:
@@ -89,6 +91,8 @@ def _summary(stats):
             rows.append(["Laughs", num(m["laughs"]["total"])])
     if c:
         rows.append(["Time on calls", duration(c["seconds"])])
+        if c["people"]:
+            rows.append(["Top on calls", brief(c["people"][0]["name"], 16)])
     for key, other in stats.items():
         if key not in ("messages", "calls"):
             rows.append([key.capitalize(), num(other["total"])])

@@ -326,6 +326,10 @@ class Report(Case):
         kinds = {page["kind"] for page in self.story(html)["pages"]}
         scenes = Path(cli.__file__).with_name("assets").joinpath("scenes.js").read_text("utf-8")
         drawn = set(re.findall(r"^  (\w+)(?:\(|: \(?page)", scenes, re.M))
+        pages = {page.get("title"): page for page in self.story(html)["pages"]}
+        color = {b["label"]: b["color"] for b in pages["Who filled your phone"]["bubbles"]}
+        called = pages["Your top people on calls"]["bubbles"]
+        self.assertEqual({b["label"]: b["color"] for b in called}, {b["label"]: color[b["label"]] for b in called})
         self.assertEqual(kinds, drawn)  # the demo shows every kind of page there is
         self.assertIn("Priya Raman", html)
         self.assertNotIn("{{", html)

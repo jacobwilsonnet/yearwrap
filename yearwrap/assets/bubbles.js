@@ -11,7 +11,7 @@ const Bubbles = (() => {
   // Bubble areas in proportion to the numbers, filling a share of the screen.
   const sized = (items, share) => {
     const all = sum(items.map(b => b.n)) || 1, area = WIDTH * 470 * share * Math.min(1, .35 + items.length * .11);
-    return items.map(b => ball(clamp(Math.sqrt(area * b.n / all / Math.PI), 27, 92), COLORS[b.color % 6], { label: b.label, n: b.n, note: b.note }));
+    return items.map(b => ball(clamp(Math.sqrt(area * b.n / all / Math.PI), 27, 92), COLORS[b.color % 6], { label: b.label, note: b.note, value: b.value || fmt(b.n) }));
   };
   const starts = {
     bubbles(page) { pour(sized(page.bubbles, page.share || .52), 170); },
@@ -49,7 +49,7 @@ const Bubbles = (() => {
       x.font = `900 ${s}px Gabarito`;
       const extra = roomy ? 1 : 0, small = clamp(s * .62, 13, 19), height = text.length * s + extra * small, top = -height / 2;
       text.forEach((line, i) => x.fillText(line, 0, top + s * (i + .5)));
-      if (roomy) { x.font = `700 ${small}px Gabarito`; const under = b.note && b.r > 52 ? b.note : fmt(b.n); x.fillText(under, 0, top + text.length * s + small * .62); }
+      if (roomy) { x.font = `700 ${small}px Gabarito`; const under = b.note && b.r > 52 ? b.note : b.value; x.fillText(under, 0, top + text.length * s + small * .62); }
     }
     if (b.lines) { x.globalAlpha = .7; x.fillRect(-b.r * .5, -5, b.r, 4); x.fillRect(-b.r * .5, 4, b.r * .6, 4); }
     x.restore();

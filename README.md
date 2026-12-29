@@ -61,7 +61,7 @@ git clone https://github.com/jacobwilsonnet/yearwrap.git && cd yearwrap && pytho
 - **People:** your top people, who led each stretch of the year, the race for number one, new faces, and the friend who went quiet and came back
 - **Habits:** every day of the year, who you text at each time of day, how fast you reply, double texts and your longest streak
 - **Words:** how you laugh, the words you wore out, love, sorry and thanks, and your top emoji
-- **Calls:** hours talked, when you call, phone tag, and who you text more than you call
+- **Calls:** hours talked, your top people on calls, when you call, phone tag, and who you text more than you call
 - **Years:** how this year compares with up to four before it
 
 Pages with nothing worth showing are left out, so yours may be shorter.
