@@ -1,0 +1,14 @@
+# Reports and saved stats contain personal data. Never commit them.
+yearwrap-*.html
+*.wrapped.html
+*.db
+*.db-*
+*.storedata*
+*.abcddb*
+/20[0-9][0-9].json
+
+__pycache__/
+*.pyc
+.venv/
+dist/
+.DS_Store
