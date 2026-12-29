@@ -1,18 +1,22 @@
 """iMessage, SMS and RCS from the Messages app."""
 
+import math
 import statistics
 from collections import Counter, defaultdict
-from datetime import date, datetime, timedelta
+from datetime import datetime, timedelta
 
 from yearwrap import text as texts
 from yearwrap.contacts import is_automated
 from yearwrap.database import Database
-from yearwrap.period import APPLE_EPOCH
+from yearwrap.period import APPLE_EPOCH, Period
 
-NEW_CONVERSATION = 4 * 3600   # a quiet gap this long starts a new conversation
-REPLY_LIMIT = 12 * 3600       # slower than this isn't counted as a reply
-LATE_HOURS = range(0, 5)
+NEW_CONVERSATION = 4 * 3600     # a quiet gap this long starts a new conversation
+REPLY_LIMIT = 12 * 3600         # slower than this isn't counted as a reply
+DOUBLE_TEXT = (600, 3 * 86400)  # writing again after ten minutes, but within three days
+COMEBACK_DAYS = 45
+CAST = 5                        # people who get their own color
 GROUP_STYLE = 43
+TIMES = [("Over breakfast", 6, 10), ("At lunch", 11, 14), ("In the evening", 17, 22), ("After midnight", 0, 4)]
 
 TAPBACKS = {
     2000: "\u2764\ufe0f", 2001: "\U0001F44D", 2002: "\U0001F44E",
@@ -21,7 +25,8 @@ TAPBACKS = {
 
 
 class Message:
-    __slots__ = ("ts", "when", "mine", "person", "group", "words", "emoji")
+    __slots__ = ("ts", "when", "mine", "person", "group", "words", "emoji", "laugh",
+                 "phrases", "sites", "green", "edited", "unsent", "photos", "videos")
 
     def __init__(self, ts, mine, person, group, body):
         self.ts = ts
@@ -31,6 +36,11 @@ class Message:
         self.group = group    # id of the group, in a group chat
         self.words = texts.count_words(body) if mine else 0
         self.emoji = texts.find_emoji(body) if mine else ()
+        self.laugh = texts.laugh(body) if mine else None
+        self.phrases = texts.phrases(body) if mine else ()
+        self.sites = texts.sites(body) if mine else ()
+        self.green = self.edited = self.unsent = False
+        self.photos = self.videos = 0
 
 
 class Messages:
@@ -40,6 +50,8 @@ class Messages:
 
     def __init__(self, path):
         self.db = Database(path)
+        self._years = {}
+        self._media = None
 
     def close(self):
         self.db.close()
@@ -71,8 +83,23 @@ class Messages:
             else:
                 handle = handles[0] if handles else (identifier or "")
                 if handle and not is_automated(handle):
-                    chats[chat] = (dict(contacts.person(handle), handle=handle), None)
+                    chats[chat] = (contacts.person(handle), None)
         return chats
+
+    def _attachments(self):
+        """{message row: [photos, videos]}, leaving out stickers."""
+        if self._media is None:
+            self._media = {}
+            columns = self.db.columns("attachment")
+            if "mime_type" in columns and self.db.columns("message_attachment_join"):
+                sticker = "AND COALESCE(a.is_sticker, 0) = 0" if "is_sticker" in columns else ""
+                for message, kind in self.db.query(
+                    """SELECT j.message_id, a.mime_type FROM message_attachment_join j
+                       JOIN attachment a ON a.ROWID = j.attachment_id
+                       WHERE (a.mime_type LIKE 'image/%%' OR a.mime_type LIKE 'video/%%') %s""" % sticker
+                ):
+                    self._media.setdefault(message, [0, 0])[kind.startswith("video")] += 1
+        return self._media
 
     def _rows(self, period):
         columns = self.db.columns("message")
@@ -86,21 +113,39 @@ class Messages:
             """
             SELECT m.ROWID, m.date, m.is_from_me, m.text,
                    CASE WHEN COALESCE(m.text, '') = '' THEN %s END,
-                   %s, %s, %s, %s, j.chat_id
+                   %s, %s, %s, %s, %s, %s, %s, j.chat_id
             FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID
             WHERE (m.date >= ? AND m.date < ?) OR (m.date >= ? AND m.date < ?)
             ORDER BY m.date, m.ROWID
             """ % tuple(optional(name) for name in (
-                "attributedBody", "associated_message_type", "associated_message_emoji",
-                "item_type", "destination_caller_id")),
+                "attributedBody", "associated_message_type", "associated_message_emoji", "item_type",
+                "destination_caller_id", "service", "date_edited", "date_retracted")),
             (int(start * 1e9), int(end * 1e9), start, end),
         )
 
+    def _last_before(self, period, contacts):
+        """{person: when you last talked before this year}"""
+        start = period.start_ts - APPLE_EPOCH
+        chats, last = self._chats(contacts), {}
+        for chat, when in self.db.query(
+            """SELECT j.chat_id, MAX(CASE WHEN m.date > 100000000000 THEN m.date / 1e9 ELSE m.date END)
+               FROM message m JOIN chat_message_join j ON j.message_id = m.ROWID
+               WHERE m.date > 0 AND ((m.date > 100000000000 AND m.date < ?) OR m.date < ?)
+               GROUP BY j.chat_id""", (int(start * 1e9), min(start, 1e11))
+        ):
+            person = chats.get(chat, (None, None))[0]
+            if person:
+                last[person["id"]] = max(last.get(person["id"], 0), when + APPLE_EPOCH)
+        return last
+
     def _read(self, period, contacts):
-        chats = self._chats(contacts)
+        if period.year in self._years:
+            return self._years.pop(period.year)
+        chats, media = self._chats(contacts), self._attachments()
         messages, reactions, seen, own = [], [], set(), set()
-        names = {}
-        for row, when, mine, plain, blob, kind, emoji, item, me, chat in self._rows(period):
+        names, vocabulary = {}, Counter()
+        for (row, when, mine, plain, blob, kind, emoji, item, me, service, edited, retracted,
+             chat) in self._rows(period):
             if row in seen or chat not in chats:
                 continue
             seen.add(row)
@@ -123,7 +168,15 @@ class Messages:
             if reaction:
                 reactions.append((bool(mine), reaction, person_id, group_id))
                 continue
-            messages.append(Message(_seconds(when), bool(mine), person_id, group_id, body))
+            message = Message(_seconds(when), bool(mine), person_id, group_id, body)
+            message.green = (service or "iMessage") != "iMessage"
+            message.photos, message.videos = media.get(row, (0, 0))
+            if mine:
+                # Unsending can show up as an edit that leaves nothing behind.
+                message.unsent = bool(retracted or (edited and not body and row not in media))
+                message.edited = bool(edited) and not message.unsent
+                vocabulary.update(texts.vocabulary(body))
+            messages.append(message)
 
         # Leave out notes to yourself, and unknown senders you never answered.
         answered = {m.person for m in messages if m.mine}
@@ -133,112 +186,122 @@ class Messages:
 
         messages = [m for m in messages if m.group or real(m.person)]
         reactions = [r for r in reactions if r[3] or real(r[2])]
-        return messages, reactions, names
+        return messages, reactions, names, vocabulary
 
     # Counting
 
     def collect(self, period, contacts):
-        messages, reactions, names = self._read(period, contacts)
+        messages, reactions, names, vocabulary = self._read(period, contacts)
         if not messages:
             return None
 
         def who(identifier, **extra):
             return dict({"id": identifier, "name": names[identifier]["name"]}, **extra)
 
-        direct = defaultdict(list)
-        groups = defaultdict(list)
+        direct, groups = defaultdict(list), defaultdict(list)
         for m in messages:
             (groups[m.group] if m.group else direct[m.person]).append(m)
-
-        sent = sum(m.mine for m in messages)
+        mine = [m for m in messages if m.mine]
         daily = Counter(m.when.date().isoformat() for m in messages)
-        words = sum(m.words for m in messages)
-        emoji = Counter(e for m in messages for e in m.emoji)
-        given = Counter(r[1] for r in reactions if r[0] and r[1])
+        emoji = Counter(e for m in mine for e in m.emoji)
 
-        people = [
-            who(p, total=len(ms), sent=sum(m.mine for m in ms),
-                received=sum(not m.mine for m in ms))
-            for p, ms in direct.items()
-        ]
+        people = [who(p, total=len(ms), sent=sum(m.mine for m in ms), reply=_reply_time(ms))
+                  for p, ms in direct.items()]
         people.sort(key=lambda p: (-p["total"], p["name"]))
-        group_list = [
-            who(g, total=len(ms), sent=sum(m.mine for m in ms), size=names[g]["size"])
-            for g, ms in groups.items()
-        ]
+        group_list = [who(g, total=len(ms), size=names[g]["size"]) for g, ms in groups.items()]
         group_list.sort(key=lambda g: (-g["total"], g["name"]))
 
-        hours, weekdays = [0] * 24, [0] * 7
-        for m in messages:
-            hours[m.when.hour] += 1
-            weekdays[m.when.weekday()] += 1
-
         earliest = self.earliest()
-        first = max(period.first_day, earliest) if earliest else period.first_day
-        stats = {
-            "total": len(messages), "sent": sent, "received": len(messages) - sent,
+        first = max(period.first_day, earliest)
+        busiest = max(daily.items(), key=lambda item: (item[1], item[0]))
+        streak, marathon = _runs(direct, who)
+        opened = [starts for ms in direct.values() for starts in _openings(ms)]
+        replies = [gap for ms in direct.values() for gap in _replies(ms) if gap is not None]
+        laughs = Counter(m.laugh for m in mine if m.laugh)
+        amused = Counter(m.person for m in mine if m.laugh and m.person)
+        return {
+            "total": len(messages), "sent": len(mine), "received": len(messages) - len(mine),
             "direct": sum(len(ms) for ms in direct.values()),
             "in_groups": sum(len(ms) for ms in groups.values()),
             "days": period.days, "active_days": len(daily),
             "through": period.last_day.isoformat(), "complete": period.complete,
             "since": first.isoformat() if first > period.first_day + timedelta(days=7) else None,
             "daily": dict(sorted(daily.items())),
-            "hours": hours, "weekdays": weekdays,
-            "words": words,
+            "busiest": {"day": busiest[0], "total": busiest[1], "usual": round(statistics.median(daily.values()))},
+            "words": sum(m.words for m in mine),
             "people_count": len(people), "people": people[:25],
-            "group_count": len(group_list), "groups": group_list[:10],
+            "group_count": len(group_list), "groups": group_list[:8],
+            "cast": _cast(people, direct, groups, who),
+            "chapters": _chapters(direct, who),
+            "times": _times(direct, who),
+            "newcomers": self._newcomers(period, contacts, earliest, direct, who),
+            "comeback": self._comeback(period, contacts, direct, who),
+            "double": _double_texts(direct, who),
+            "unsent": sum(m.unsent for m in mine), "edited": sum(m.edited for m in mine),
+            "green": sum(m.green for m in messages),
+            "laughs": {"kinds": laughs.most_common(5), "total": sum(laughs.values()),
+                       "most": who(amused.most_common(1)[0][0]) if amused else None},
+            "phrases": _phrases(mine, who),
+            "photos": sum(m.photos for m in mine), "videos": sum(m.videos for m in mine),
+            "links": sum(len(m.sites) for m in mine),
+            "sites": Counter(site for m in mine for site in m.sites).most_common(4),
+            "worn": self._worn(period, contacts, vocabulary, len(mine)),
             "emoji": emoji.most_common(5),
-            "reactions": {
-                "sent": sum(r[0] for r in reactions),
-                "received": sum(not r[0] for r in reactions),
-                "top": given.most_common(3),
-            },
-            "late_share": sum(m.mine and m.when.hour in LATE_HOURS for m in messages) / max(1, sent),
+            "reactions": {"sent": sum(r[0] for r in reactions), "received": sum(not r[0] for r in reactions)},
+            "conversations": len(opened), "started": sum(opened),
+            "my_reply": statistics.median(replies) if replies else None,
+            "late_share": sum(m.when.hour < 5 for m in mine) / max(1, len(mine)),
+            "streak": streak, "marathon": marathon,
         }
 
-        # The busiest day, and who was in it
-        day, count = max(daily.items(), key=lambda item: (item[1], item[0]))
-        that_day = Counter(m.person or m.group for m in messages if m.when.date().isoformat() == day)
-        stats["busiest"] = {
-            "day": day, "total": count,
-            "usual": round(statistics.median(daily.values())),
-            "with": [who(i, total=n) for i, n in that_day.most_common(4)],
-        }
+    def _newcomers(self, period, contacts, earliest, direct, who):
+        """People you hadn't messaged before this year, or None if this Mac can't tell."""
+        if earliest > period.first_day - timedelta(days=60):
+            return None
+        before = self._last_before(period, contacts)
+        fresh = [who(p, total=len(ms), day=ms[0].when.date().isoformat())
+                 for p, ms in direct.items() if p not in before and len(ms) >= 10]
+        fresh.sort(key=lambda p: (-p["total"], p["name"]))
+        return {"count": len(fresh), "people": fresh[:8]}
 
-        # Late nights
-        late = Counter(m.person for ms in direct.values() for m in ms if m.when.hour in LATE_HOURS)
-        stats["late"] = [who(p, total=n) for p, n in late.most_common(3) if n >= 5]
+    def _comeback(self, period, contacts, direct, who):
+        """The longest silence that ended this year and led somewhere."""
+        before, best = self._last_before(period, contacts), None
+        for person, ms in direct.items():
+            last = before.get(person)
+            for index, m in enumerate(ms):
+                quiet = (m.when.date() - datetime.fromtimestamp(last).date()).days if last else 0
+                last = m.ts
+                after = len(ms) - index
+                if quiet >= COMEBACK_DAYS and after >= 20 and (best is None or quiet > best["days"]):
+                    best = who(person, days=quiet, day=m.when.date().isoformat(), mine=m.mine, after=after)
+        return best
 
-        stats.update(self._rhythm(direct))
-        stats["streak"], stats["marathon"] = _runs(direct, who)
-        stats["louder"], stats["quieter"] = _shifts(direct, period, first, who)
-        return stats
-
-    @staticmethod
-    def _rhythm(direct):
-        """Who starts conversations, and how fast each side answers."""
-        started, conversations, my_replies, their_replies = 0, 0, [], []
-        for ms in direct.values():
-            previous = None
-            for m in ms:
-                gap = m.ts - previous.ts if previous else None
-                if gap is None or gap >= NEW_CONVERSATION:
-                    conversations += 1
-                    started += m.mine
-                if previous and m.mine != previous.mine and gap < REPLY_LIMIT:
-                    (my_replies if m.mine else their_replies).append(gap)
-                previous = m
-        return {
-            "conversations": conversations, "started": started,
-            "my_reply": statistics.median(my_replies) if my_replies else None,
-            "their_reply": statistics.median(their_replies) if their_replies else None,
-        }
+    def _worn(self, period, contacts, words, sent):
+        """Words you used much more than last year, or simply a lot if there's no last year."""
+        last_year = Period(period.year - 1, period.start)
+        earlier = self._read(last_year, contacts)
+        self._years = {last_year.year: earlier}  # collect() is about to ask for it
+        old, old_sent = earlier[3], sum(m.mine for m in earlier[0])
+        compared = old_sent >= 200
+        private = contacts.name_parts()  # names aren't favorite words, and they identify people
+        scores = []
+        for word, n in words.items():
+            if n < 8 or word in private or word.split("'")[0] in private:
+                continue
+            if texts.laugh(word):
+                continue
+            ratio = (n / sent) / ((old[word] + 1) / old_sent) if compared else math.e
+            if ratio > 1.5:
+                scores.append((n * math.log(ratio), word, n))
+        scores.sort(reverse=True)
+        return {"compared": compared, "words": [[word, n] for _, word, n in scores[:8]]}
 
     # Showing
 
     @staticmethod
-    def slides(stats, past, look):
-        from yearwrap.slides import messages
+    def scenes(stats, past, look):
+        from yearwrap.story import messages
         return messages.build(stats, past, look)
 
 
@@ -260,6 +323,100 @@ def _group(name, people, chat):
     return {"id": "group:" + "|".join(sorted(people)), "name": label, "size": size, "known": True}
 
 
+def _openings(ms):
+    """For each conversation, whether you started it."""
+    previous = None
+    for m in ms:
+        if previous is None or m.ts - previous.ts >= NEW_CONVERSATION:
+            yield m.mine
+        previous = m
+
+
+def _replies(ms, both=False):
+    """Seconds you took for each reply, or that either of you took."""
+    for previous, m in zip(ms, ms[1:]):
+        if m.mine != previous.mine and (m.mine or both) and m.ts - previous.ts < REPLY_LIMIT:
+            yield m.ts - previous.ts
+
+
+def _reply_time(ms):
+    gaps = list(_replies(ms, both=True))
+    return statistics.median(gaps) if len(gaps) >= 5 else None
+
+
+def _cast(people, direct, groups, who):
+    """Counts by month and hour for your top people, then everyone else, then groups."""
+    top = {p["id"] for p in people[:CAST]}
+
+    def shape(entry, ms):
+        months, hours = [0] * 12, [0] * 24
+        for m in ms:
+            months[m.when.month - 1] += 1
+            hours[m.when.hour] += 1
+        return dict(entry, total=len(ms), months=months, hours=hours)
+
+    rows = [shape(who(p["id"]), direct[p["id"]]) for p in people[:CAST]]
+    rows.append(shape({"role": "others"}, [m for p, ms in direct.items() if p not in top for m in ms]))
+    rows.append(shape({"role": "groups"}, [m for ms in groups.values() for m in ms]))
+    return rows
+
+
+def _most(counts):
+    return max(counts.items(), key=lambda item: (item[1], item[0]))[0]
+
+
+def _chapters(direct, who):
+    """Stretches of months with the same person on top."""
+    months = defaultdict(Counter)
+    for person, ms in direct.items():
+        for m in ms:
+            months[m.when.month][person] += 1
+    chapters = []
+    for month in sorted(months):
+        person = _most(months[month])
+        if chapters and chapters[-1]["id"] == person and chapters[-1]["to"] == month - 1:
+            chapters[-1]["to"] = month
+        else:
+            chapters.append(who(person, **{"from": month, "to": month}))
+    return chapters
+
+
+def _times(direct, who):
+    """Who you talk to most at each time of day."""
+    found = []
+    for label, start, end in TIMES:
+        counts = {p: sum(start <= m.when.hour < end for m in ms) for p, ms in direct.items()}
+        if counts and max(counts.values()) >= 5:
+            found.append(who(_most(counts), when=label))
+    return found
+
+
+def _double_texts(direct, who):
+    """Times you wrote again without an answer, and the most in a row."""
+    count, record = 0, None
+    for person, ms in direct.items():
+        run, previous = 1, None
+        for m in ms:
+            if not m.mine or previous is None or not previous.mine or m.ts - previous.ts > DOUBLE_TEXT[1]:
+                run = 1
+            elif m.ts - previous.ts >= DOUBLE_TEXT[0]:
+                run += 1
+                count += 1
+                if record is None or run > record["run"]:
+                    record = who(person, run=run)
+            previous = m
+    return {"count": count, "record": record}
+
+
+def _phrases(mine, who):
+    rows = []
+    for phrase in ("love", "sorry", "thanks"):
+        said = [m for m in mine if phrase in m.phrases]
+        to = Counter(m.person for m in said if m.person)
+        rows.append({"phrase": phrase, "count": len(said), "to": who(_most(to)) if to else None})
+    return rows
+
+
 def _runs(direct, who):
     """The longest run of days in a row, and the most messages in a day, with one person."""
     streak = marathon = None
@@ -276,19 +433,3 @@ def _runs(direct, who):
                 streak = who(person, days=length, end=day.isoformat(),
                              start=(day - timedelta(days=length - 1)).isoformat())
     return streak, marathon
-
-
-def _shifts(direct, period, first, who):
-    """People who got louder or quieter between the two halves of the data."""
-    middle = first + timedelta(days=((period.last_day - first).days + 1) // 2)
-    changes = []
-    for person, ms in direct.items():
-        before = sum(m.when.date() < middle for m in ms)
-        after = len(ms) - before
-        if max(before, after) >= 40:
-            changes.append((person, before, after))
-    louder = [c for c in changes if c[2] > c[1] * 1.5]
-    quieter = [c for c in changes if c[2] * 1.5 < c[1]]
-    louder.sort(key=lambda c: c[1] - c[2])
-    quieter.sort(key=lambda c: c[2] - c[1])
-    return tuple([who(p, before=b, after=a) for p, b, a in side[:3]] for side in (louder, quieter))

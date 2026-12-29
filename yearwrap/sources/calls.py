@@ -73,6 +73,9 @@ class Calls:
         longest = max(calls, key=lambda c: c["seconds"])
         missed = Counter(c["person"]["id"] for c in calls if c["missed"] and c["person"])
         names = {c["person"]["id"]: c["person"]["name"] for c in calls if c["person"]}
+        grid = [[0] * 24 for _ in range(7)]
+        for call in calls:
+            grid[call["when"].weekday()][call["when"].hour] += 1
         earliest = self.earliest()
         late_start = earliest and earliest > period.first_day + timedelta(days=7)
         return {
@@ -87,7 +90,9 @@ class Calls:
             "daily_minutes": {day: round(n, 1) for day, n in sorted(minutes.items())},
             "kinds": {kind: sum(c["seconds"] for c in calls if c["kind"] == kind)
                       for kind in ("phone", "video", "audio", "other")},
-            "people": ranked[:10],
+            "people": ranked[:25],
+            "grid": grid,
+            "tag": _phone_tag(calls),
             "longest": {
                 "id": longest["person"]["id"] if longest["person"] else None,
                 "name": longest["person"]["name"] if longest["person"] else None,
@@ -97,6 +102,24 @@ class Calls:
         }
 
     @staticmethod
-    def slides(stats, past, look):
-        from yearwrap.slides import calls
+    def scenes(stats, past, look):
+        from yearwrap.story import calls
         return calls.build(stats, past, look)
+
+
+def _phone_tag(calls):
+    """The longest run of calls between two people in which nobody got through."""
+    runs, best = {}, None
+    for call in calls:
+        if not call["person"]:
+            continue
+        key = call["person"]["id"]
+        if call["connected"]:
+            runs.pop(key, None)
+            continue
+        run = runs.setdefault(key, [])
+        run.append(call["outgoing"])
+        # It takes two to play: both sides have to have tried.
+        if len(run) >= 3 and len(set(run)) == 2 and (best is None or len(run) > best["calls"]):
+            best = {"id": key, "name": call["person"]["name"], "calls": len(run)}
+    return best

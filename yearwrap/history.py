@@ -11,7 +11,10 @@ from pathlib import Path
 DEFAULT_FOLDER = "~/Library/Application Support/yearwrap"
 
 # Raise this when a change to the counting makes old summaries incomparable.
-FORMAT = 1
+FORMAT = 2
+
+# Taken from what people wrote, so it goes in the report but is never saved.
+NOT_SAVED = ("worn", "sites")
 
 
 class History:
@@ -41,6 +44,8 @@ class History:
 
     def save(self, year, live):
         self.folder.mkdir(parents=True, exist_ok=True, mode=0o700)
+        live = {source: {key: value for key, value in stats.items() if key not in NOT_SAVED}
+                for source, stats in live.items()}
         body = {"format": FORMAT, "year": year, "sources": self.merge(year, live)}
         write_private(self._path(year), json.dumps(body, ensure_ascii=False, indent=1))
         return self._path(year)

@@ -1,6 +1,6 @@
 # yearwrap
 
-Your year in messages and calls, as a slideshow made on your own Mac.
+Your year in messages and calls, as an animated story made on your own Mac.
 
 Yearwrap reads the Messages app, your call and FaceTime history and your contacts, then writes one HTML file you can tap through. It works for any year you still have data for.
 
@@ -34,21 +34,26 @@ It needs macOS and Python 3.9 or later, and nothing else. In January it shows th
 | `--no-save` | Doesn't save totals for future comparisons |
 | `-o FILE` | Chooses where the report goes |
 
-In the report, use the arrow keys, tap, or the buttons. **Save image** downloads the current slide as a 1080 by 1920 PNG.
+In the report, tap, swipe, use the arrow keys, or press **Play** to let it run by itself. Drag the bubbles to throw them. **Save image** downloads the current page as a 1080 by 1920 PNG. If your system is set to reduce motion, the pages appear without animation.
+
+Pages with nothing worth showing are left out, so your report may be shorter than the demo.
 
 ## Privacy
 
 - Yearwrap makes no network requests, and the report blocks them too.
 - It opens Apple's databases read-only.
-- It saves yearly totals, including the names of your top contacts, in `~/Library/Application Support/yearwrap` so that later years can compare. It never saves message text. Delete that folder at any time.
-- The report shows real names unless you use `--hide-names`. Your totals and dates still show.
+- It saves yearly totals, including the names of your top contacts, in `~/Library/Application Support/yearwrap` so that later years can compare. Message text is read on your Mac to count things like laughs and favorite words. The words and links themselves appear only in the report, never in the saved totals. Delete that folder at any time.
+- The report shows real names unless you use `--hide-names`, which also leaves out your most-used words and the sites you share. Your totals and dates still show.
 
 ## What it can and can't count
 
 - Only what's on this Mac counts. To keep old messages, set **Messages > Settings > General > Keep Messages** to **Forever**.
-- macOS may trim call history. When it starts partway through the year, the slide says so.
+- macOS may trim call history. When it starts partway through the year, the page says so.
 - Reactions are counted separately from messages.
 - Short codes, business chats, notes to yourself and unknown numbers you never answered are left out.
+- A double text is a message you send at least ten minutes after your last one, with no answer in between.
+- Time spent typing assumes 40 words a minute.
+- New faces and comebacks need messages from before the year began. Counting edited and unsent messages needs macOS Ventura or later.
 - A new conversation starts after four quiet hours. Reply time is the median, ignoring gaps over 12 hours.
 
 ## Development
@@ -57,7 +62,7 @@ In the report, use the arrow keys, tap, or the buttons. **Save image** downloads
 python3 -m unittest
 ```
 
-`python3 build.py` packs everything into one file, `dist/yearwrap.pyz`. To add a source, see `yearwrap/sources/__init__.py`.
+`python3 build.py` packs everything into one file, `dist/yearwrap.pyz`. To add a source, see `yearwrap/sources/__init__.py`. Pages are drawn in `yearwrap/assets/scenes.js` and transitions in `yearwrap/assets/cuts.js`.
 
 ## Credits
 

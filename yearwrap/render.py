@@ -1,6 +1,7 @@
-"""Turns slides into one HTML file that needs nothing from the network."""
+"""Turns a story into one HTML file that needs nothing from the network."""
 
 import base64
+import json
 import pkgutil
 
 from yearwrap import __version__
@@ -9,6 +10,7 @@ FONTS = [
     ("gabarito-latin.woff2", "U+0-FF,U+131,U+152-153,U+2002-2044,U+20AC,U+2122,U+2212"),
     ("gabarito-latin-ext.woff2", "U+100-130,U+132-151,U+154-17E,U+218-21B,U+1E80-1EF3"),
 ]
+SCRIPTS = ["base.js", "dots.js", "bubbles.js", "scenes.js", "cuts.js", "export.js", "player.js"]
 
 
 def asset(name):
@@ -23,24 +25,17 @@ def _fonts():
         for name, characters in FONTS)
 
 
-def _section(slide, field, year):
-    colors = ";".join("--%s:%s" % pair for pair in field.items())
-    art = '<div class="art">%s</div>' % slide.art(field) if slide.art else ""
-    return (
-        '<section class="slide %s" data-name="%s" data-bg="%s" style="%s" hidden>%s'
-        '<div class="body">%s</div><p class="mark">yearwrap %d</p></section>' % (
-            slide.layout, slide.name, field["bg"], colors, art, slide.body, year))
-
-
-def page(slides, theme, year):
-    sections = "\n".join(_section(s, theme[i % len(theme)], year) for i, s in enumerate(slides))
+def page(story, theme):
+    data = json.dumps({"story": story, "theme": theme}, ensure_ascii=False)
+    # A name could contain "</script>". Escaped like this it stays plain data.
+    data = data.replace("<", "\\u003c").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
     values = {
-        "YEAR": str(year), "VERSION": __version__, "BG": theme[0]["bg"],
+        "YEAR": str(story["year"]), "VERSION": __version__, "NIGHT": theme["night"], "LIGHT": theme["light"],
         "FONTS": _fonts(), "STYLE": asset("style.css").decode(),
-        "SCRIPT": asset("script.js").decode(), "SLIDES": sections,
+        "SCRIPT": "\n".join(asset(name).decode() for name in SCRIPTS), "DATA": data,
     }
     html = asset("page.html").decode()
-    # Slides go last, so that nothing in someone's name is ever treated as a marker.
-    for key in ("YEAR", "VERSION", "BG", "FONTS", "STYLE", "SCRIPT", "SLIDES"):
+    # The data goes last, so that nothing in someone's name is ever treated as a marker.
+    for key in ("YEAR", "VERSION", "NIGHT", "LIGHT", "FONTS", "STYLE", "SCRIPT", "DATA"):
         html = html.replace("{{%s}}" % key, values[key])
     return html

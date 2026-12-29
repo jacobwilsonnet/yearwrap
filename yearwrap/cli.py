@@ -13,7 +13,7 @@ from yearwrap.database import AccessDenied, SourceMissing
 from yearwrap.history import History, write_private
 from yearwrap.period import Period, default_year
 from yearwrap.privacy import hide_names
-from yearwrap.slides import Look, deck, plural
+from yearwrap.story import Look, deck, plural
 from yearwrap.sources import ALL
 from yearwrap.themes import THEMES, theme_for
 
@@ -148,11 +148,11 @@ def report(options, year, now, sources, contacts):
     look = Look(Period(year, now))
     if options.hide_names:
         stats, past = hide_names(stats, past)
-    slides = deck.build(look, stats, past, sources)
+    story = deck.build(look, stats, past, sources)
     output = (options.output or Path("yearwrap-%d.html" % year)).expanduser().resolve()
     output.parent.mkdir(parents=True, exist_ok=True)
-    write_private(output, render.page(slides, theme_for(year, options.theme), year))
-    print("\nSaved %s to %s" % (plural(len(slides), "slide"), output))
+    write_private(output, render.page(story, theme_for(year, options.theme)))
+    print("\nSaved %s to %s" % (plural(len(story["pages"]), "page"), output))
     if not options.hide_names and not options.demo:
         print("It shows real names. Use --hide-names for a version to share.")
     if not options.no_open and sys.platform == "darwin":

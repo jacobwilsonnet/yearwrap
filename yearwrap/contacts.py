@@ -80,6 +80,10 @@ class Contacts:
     def __len__(self):
         return len(set(self._names.values()))
 
+    def name_parts(self):
+        """Every word in anyone's name, lower case."""
+        return {part for name in self._names.values() for part in re.findall(r"[^\W\d_]+", name.lower())}
+
     def person(self, handle):
         """{'id', 'name', 'known'}. One person's numbers and emails share an id."""
         key = self._key(handle)

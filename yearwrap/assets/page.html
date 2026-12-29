@@ -4,21 +4,27 @@
 <meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src data: blob:; font-src data:">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="{{BG}}">
+<meta name="theme-color" content="{{NIGHT}}">
 <meta name="generator" content="yearwrap {{VERSION}}">
 <title>Yearwrap {{YEAR}}</title>
-<style>{{FONTS}}{{STYLE}}</style>
+<style>:root{--night:{{NIGHT}};--light:{{LIGHT}}}{{FONTS}}{{STYLE}}</style>
 </head>
 <body>
 <div id="progress" aria-hidden="true"></div>
-<main id="stage" aria-live="polite">
-{{SLIDES}}
+<main id="stage">
+<div id="pages" aria-hidden="true"></div>
 </main>
-<nav id="controls" aria-label="Slides">
+<canvas id="dots" aria-hidden="true"></canvas>
+<canvas id="bubbles" aria-hidden="true"></canvas>
+<p id="say" aria-live="polite"></p>
+<nav id="controls" aria-label="Pages">
 <button id="back" type="button">Back</button>
+<button id="play" type="button" aria-pressed="false">Play</button>
 <button id="save" type="button">Save image</button>
 <button id="next" type="button">Next</button>
 </nav>
+<noscript>This report needs JavaScript. It runs entirely in this file.</noscript>
+<script type="application/json" id="data">{{DATA}}</script>
 <script>{{SCRIPT}}</script>
 </body>
 </html>

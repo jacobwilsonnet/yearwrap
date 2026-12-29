@@ -1,60 +1,61 @@
 * { box-sizing: border-box; margin: 0; padding: 0; }
 html, body { height: 100%; overflow: hidden; }
-body { font-family: Gabarito, "Avenir Next", system-ui, sans-serif; font-kerning: normal; }
+body { background: color-mix(in srgb, var(--night), #000 45%); color: var(--light); font-family: Gabarito, "Avenir Next", system-ui, sans-serif; }
 
-/* The stage is always 400 by 711. script.js scales it to the window. */
-#stage { position: absolute; left: 50%; top: 24px; width: 400px; height: 711px; transform-origin: 0 0; cursor: pointer; }
-.slide { position: absolute; inset: 0; overflow: hidden; background: var(--bg); color: var(--ink); }
-.slide[hidden] { display: none; }
-.art, .art svg { position: absolute; left: 0; top: 0; }
-.body { position: absolute; inset: 32px 32px 48px; }
-.foot { position: absolute; left: 0; right: 0; bottom: 0; }
-.mark { position: absolute; left: 32px; bottom: 16px; font-size: 13px; font-weight: 500; }
+/* The stage is always 360 by 640. player.js scales it to the window. */
+#stage { position: absolute; left: 50%; top: 0; width: 360px; height: 640px; transform-origin: 0 0; border-radius: 26px; overflow: hidden; cursor: pointer; user-select: none; -webkit-user-select: none; touch-action: none; background: var(--night); }
+#stage.edge { border-radius: 0; }
+/* Keeps passing dots out of the names. */
+.page .planet { background: var(--night); border-radius: 8px; padding: 1px 6px; }
 
-h1 { font-size: 172px; font-weight: 800; line-height: .9; margin-left: -8px; }
-h2 { font-size: 24px; font-weight: 600; line-height: 1.2; margin-bottom: 14px; }
-.big { font-weight: 800; line-height: .86; }
-.unit { font-size: 34px; font-weight: 700; line-height: 1.1; }
-.headline { font-size: 46px; font-weight: 800; line-height: 1.02; overflow-wrap: anywhere; }
-.poster { font-size: 84px; font-weight: 800; line-height: .92; }
-.lead { font-size: 23px; font-weight: 500; line-height: 1.25; margin-top: 8px; }
-.note { font-size: 17px; font-weight: 400; line-height: 1.35; margin-top: 8px; }
-.cover .mark { display: none; }
-.cover .lead { font-size: 28px; margin-top: 14px; }
-.over-art .foot { bottom: 4px; }
-.low-title h2 { margin-bottom: 120px; }
-.block { margin-top: 34px; }
+/* Whichever page is showing holds the canvas it draws on. */
+canvas { position: absolute; left: 0; top: 0; width: 360px; height: 640px; }
+body > canvas { visibility: hidden; }
+#say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+#pages { position: absolute; inset: 0; pointer-events: none; }
+.page { position: absolute; inset: 0; overflow: hidden; visibility: hidden; }
+.page.show { visibility: visible; }
+.cover { position: absolute; inset: 0; z-index: 5; }
 
-.center { position: absolute; left: 0; right: 0; text-align: center; font-size: 68px; font-weight: 800; line-height: 1; }
-.tick { position: absolute; transform: translateX(-50%); font-size: 15px; font-weight: 500; white-space: nowrap; }
-.tick { margin-left: -12px; }
-.emoji { position: absolute; transform: translate(-50%, -50%); margin-left: -32px; line-height: 1.1; white-space: nowrap; }
+.page p, .page dl { position: absolute; left: 28px; right: 28px; font-size: 19px; line-height: 1.27; font-weight: 500; }
+.page .title { top: 30px; font-size: 29px; line-height: 1.06; font-weight: 800; }
+.page .small { top: 30px; font-size: 24px; line-height: 1.1; font-weight: 700; }
+.page .foot { bottom: 28px; }
+.page .strong { font-size: 23px; font-weight: 700; }
+.page .huge { right: auto; left: 25px; font-weight: 900; line-height: .86; white-space: nowrap; }
+.page .digit { font-size: 262px; line-height: .8; font-weight: 900; right: auto; }
+.page .word { font-weight: 900; line-height: .86; white-space: nowrap; right: auto; }
+.page .label { right: auto; font-size: 15px; line-height: 1.15; font-weight: 700; white-space: nowrap; transform: translate(-50%, -50%); text-align: center; }
+.page svg { position: absolute; left: 0; top: 0; }
+.shape { position: absolute; display: block; }
+.stack { position: absolute; left: 28px; right: 28px; display: flex; flex-direction: column; }
+.page .stack p, .page .stack dl { position: static; }
+.page .stack p + p { margin-top: 7px; }
+.page dl div { display: flex; justify-content: space-between; align-items: baseline; padding: 3px 0; }
+.page dt { font-weight: 600; white-space: nowrap; }
+.page dd { font-weight: 800; white-space: nowrap; }
+.big dl { font-size: 22px; }
+.page.wait > * { visibility: hidden; }
+.page .stack .fine { font-size: 15px; }
+.page .stack .rest { font-size: 32px; letter-spacing: 10px; }
+.swatch { display: inline-block; width: 13px; height: 13px; border-radius: 50%; margin-right: 9px; }
+.slab { position: absolute; right: 28px; }
+.laugh { position: absolute; font-weight: 900; line-height: .86; white-space: nowrap; }
+.laugh small { display: block; margin-top: 7px; font-size: 18px; line-height: 1; font-weight: 700; }
+.band { position: absolute; left: 0; right: 0; }
+.band b { position: absolute; left: 28px; bottom: 44px; font-weight: 900; line-height: .9; white-space: nowrap; }
+.band em { position: absolute; right: 28px; bottom: 44px; font-style: normal; font-weight: 800; line-height: .9; }
+.band small { position: absolute; left: 28px; bottom: 16px; font-size: 17px; font-weight: 600; line-height: 1.2; }
+.lane { position: absolute; left: 0; top: 0; width: 360px; height: 62px; }
+.lane span { position: absolute; left: 28px; top: 0; font-size: 18px; line-height: 1.2; font-weight: 700; white-space: nowrap; }
+.lane i { position: absolute; left: 0; top: 24px; height: 28px; border-radius: 0 14px 14px 0; }
+.lane em { position: absolute; top: 26px; font-size: 19px; line-height: 1.25; font-style: normal; font-weight: 800; }
 
-.bars { list-style: none; }
-.bars + .note { margin-top: 14px; }
-.bars li { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; padding-top: 12px; }
-.who, .n { font-size: 20px; font-weight: 600; line-height: 1.25; white-space: nowrap; }
-.who b { font-weight: 800; }
-.who em { font-style: normal; font-size: 14px; font-weight: 700; background: var(--ink); color: var(--bg); border-radius: 9px; padding: 1px 8px; }
-.track { flex: 0 0 100%; height: 12px; border-radius: 6px; background: var(--soft); margin-top: 4px; }
-.track i { display: block; height: 12px; border-radius: 6px; background: var(--pop); }
-
-.facts div { display: flex; justify-content: space-between; align-items: baseline; padding: 6px 0; }
-.facts dt { font-size: 19px; font-weight: 500; white-space: nowrap; }
-.facts dd { font-size: 25px; font-weight: 800; white-space: nowrap; }
-
-#progress { position: fixed; z-index: 2; left: 16px; right: 16px; top: max(10px, env(safe-area-inset-top)); display: flex; gap: 4px; }
+#progress { position: fixed; z-index: 2; left: 12px; right: 12px; top: max(8px, env(safe-area-inset-top)); display: flex; gap: 3px; }
 #progress i { flex: 1; height: 4px; border-radius: 2px; background: currentColor; opacity: .25; }
 #progress i.on { opacity: 1; }
-#controls { position: fixed; z-index: 2; left: 0; right: 0; bottom: max(8px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 8px; }
-#controls button { min-height: 44px; padding: 0 20px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: 600 17px/1 Gabarito, system-ui, sans-serif; cursor: pointer; }
+#controls { position: fixed; z-index: 2; left: 0; right: 0; bottom: max(6px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 4px; }
+#controls button { min-height: 44px; padding: 0 16px; border: 0; border-radius: 22px; background: transparent; color: inherit; font: 600 17px/1 Gabarito, system-ui, sans-serif; cursor: pointer; white-space: nowrap; }
 #controls button:hover { text-decoration: underline; text-underline-offset: 4px; }
 #controls button:focus-visible { outline: 3px solid currentColor; outline-offset: -3px; }
 #controls button:disabled { opacity: .4; cursor: default; text-decoration: none; }
-
-@media (prefers-reduced-motion: no-preference) {
-  .slide:not(.still) .art svg { animation: open .7s cubic-bezier(.2, .8, .2, 1) both; }
-  .slide:not(.still) .track i { animation: fill .8s .1s cubic-bezier(.2, .8, .2, 1) both; transform-origin: 0 50%; }
-  @keyframes open { from { transform: scale(.86) rotate(-14deg); opacity: 0; } }
-  @keyframes fill { from { transform: scaleX(0); } }
-}

@@ -15,10 +15,10 @@ from yearwrap.contacts import Contacts
 from yearwrap.database import AccessDenied, Database, SourceMissing
 from yearwrap.history import History
 from yearwrap.period import Period, default_year, through_same_day
-from yearwrap.slides import change
+from yearwrap.story import change
 from yearwrap.sources.calls import Calls
 from yearwrap.sources.messages import Messages
-from yearwrap.themes import THEMES
+from yearwrap.themes import GROUPS, LIGHT, OTHERS, PEOPLE, THEMES
 
 ANA, BEN, CAT = "+15550100001", "+15550100002", "+15550100003"
 NOW = datetime(2026, 12, 29, 12)
@@ -114,6 +114,16 @@ class Text(unittest.TestCase):
         self.assertIsNone(text.text_tapback("Loved the movie"))
 
 
+    def test_what_you_say(self):
+        for sample, expected in (("haha ok", "haha"), ("hahahahaha", "hahahaha"), ("LOOOL", "LOL"), ("lmfao", "LMAO"),
+                                 ("\U0001F602", "\U0001F602"), ("hah", None), ("lollipop", None)):
+            self.assertEqual(text.laugh(sample), expected, sample)
+        self.assertEqual(text.phrases("Love you! Sorry, thank you"), ["love", "sorry", "thanks"])
+        self.assertEqual(text.phrases("lovely, thankless"), [])
+        self.assertEqual(text.sites("see https://www.example.com/a?b and http://youtu.be/x"), ["example.com", "youtube.com"])
+        self.assertEqual(text.vocabulary("The sourdough https://a.com/bread is Sourdough"), {"sourdough"})
+
+
 class MessageStats(Case):
     def test_hidden_text_and_reactions(self):
         def fill(db):
@@ -188,7 +198,74 @@ class MessageStats(Case):
         self.assertIsNone(self.messages(lambda db: db.message(db.chat([ANA]), datetime(2024, 5, 4), True)))
 
 
+    def test_unsent_edited_photos_and_colors(self):
+        def fill(db):
+            chat, when = db.chat([ANA]), datetime(2026, 3, 1, 9)
+            db.message(chat, when, True, "", unsent=True, edited=True)
+            db.message(chat, when, True, "", edited=True)
+            db.message(chat, when, True, "fixed", edited=True)
+            db.message(chat, when, True, "", files=["image/heic", "video/quicktime"])
+            db.message(chat, when, False, "ok", service="SMS", edited=True)
+        s = self.messages(fill)
+        self.assertEqual((s["unsent"], s["edited"], s["photos"], s["videos"], s["green"]), (2, 1, 1, 1, 1))
+
+    def test_newcomers_and_comeback(self):
+        def fill(db):
+            ana, ben = db.chat([ANA]), db.chat([BEN])
+            db.message(ana, datetime(2024, 1, 1), True)
+            db.message(ana, datetime(2025, 12, 1), True)
+            for n in range(25):
+                db.message(ana, datetime(2026, 3, 1, 9) + timedelta(minutes=n), n % 2 == 0)
+                db.message(ben, datetime(2026, 5, 1, 9) + timedelta(minutes=n), n % 2 == 0)
+        s = self.messages(fill)
+        self.assertEqual([p["name"] for p in s["newcomers"]["people"]], ["Ben Okafor"])
+        self.assertEqual((s["comeback"]["name"], s["comeback"]["days"], s["comeback"]["after"], s["comeback"]["mine"]),
+                         ("Ana Diaz", 90, 25, True))
+
+    def test_newcomers_need_older_messages(self):
+        stats = self.messages(lambda db: db.message(db.chat([ANA]), datetime(2026, 1, 2), True))
+        self.assertIsNone(stats["newcomers"])
+
+    def test_double_texts(self):
+        def fill(db):
+            chat, when = db.chat([ANA]), datetime(2026, 3, 1, 9)
+            for minutes, mine in ((0, True), (2, True), (30, True), (60, True), (70, False), (90, True), (10000, True)):
+                db.message(chat, when + timedelta(minutes=minutes), mine)
+        double = self.messages(fill)["double"]
+        self.assertEqual((double["count"], double["record"]["run"]), (2, 3))
+
+    def test_chapters_and_cast_add_up(self):
+        def fill(db):
+            ana, ben, group = db.chat([ANA]), db.chat([BEN]), db.chat([ANA, BEN], group=True)
+            for month, chat in ((1, ana), (2, ana), (3, ben), (4, group), (5, ana)):
+                db.message(chat, datetime(2026, month, 3), True)
+        s = self.messages(fill)
+        self.assertEqual([(c["name"], c["from"], c["to"]) for c in s["chapters"]],
+                         [("Ana Diaz", 1, 2), ("Ben Okafor", 3, 3), ("Ana Diaz", 5, 5)])
+        self.assertEqual(sum(sum(row["months"]) for row in s["cast"]), s["total"])
+        self.assertEqual(sum(sum(row["hours"]) for row in s["cast"]), s["total"])
+
+    def test_words_you_wore_out(self):
+        def fill(db):
+            chat = db.chat([ANA])
+            for n in range(250):
+                db.message(chat, datetime(2025, 2, 1) + timedelta(hours=n), True, "coffee")
+                db.message(chat, datetime(2026, 2, 1) + timedelta(hours=n), True, "coffee sourdough Diaz")
+        worn = self.messages(fill)["worn"]
+        self.assertTrue(worn["compared"])
+        self.assertEqual(worn["words"], [["sourdough", 250]])
+
+
 class CallStats(Case):
+    def test_phone_tag_takes_two(self):
+        def fill(db):
+            for n in range(9):
+                db.call(BEN, datetime(2026, 1, 4, n), 0, outgoing=True)
+            for n, seconds in enumerate((0, 0, 0, 60, 0)):
+                db.call(ANA, datetime(2026, 1, 5, n), seconds, outgoing=n % 2 == 0)
+        tag = self.calls(fill)["tag"]
+        self.assertEqual((tag["name"], tag["calls"]), ("Ana Diaz", 3))
+
     def test_calls(self):
         def fill(db):
             db.call(ANA, datetime(2026, 1, 2), 600)
@@ -240,27 +317,37 @@ class Report(Case):
         self.assertEqual(out.stat().st_mode & 0o777, 0o600)
         return out.read_text("utf-8")
 
+    def story(self, html):
+        return json.loads(re.search(r'id="data">(.*?)</script>', html, re.S).group(1))["story"]
+
     def test_full_report(self):
         html = self.make()
-        self.assertGreater(html.count("<section"), 15)
+        kinds = {page["kind"] for page in self.story(html)["pages"]}
+        scenes = Path(cli.__file__).with_name("assets").joinpath("scenes.js").read_text("utf-8")
+        drawn = set(re.findall(r"^  (\w+)(?:\(|: \(?page)", scenes, re.M))
+        self.assertEqual(kinds, drawn)  # the demo shows every kind of page there is
         self.assertIn("Priya Raman", html)
         self.assertNotIn("{{", html)
         self.assertEqual(set(re.findall(r"https?://[^\"' )]+", html)), {"http://www.w3.org/2000/svg"})
         self.assertEqual(sorted(p.name for p in (self.folder / "history").iterdir()),
                          ["2024.json", "2025.json", "2026.json"])
+        saved = (self.folder / "history" / "2026.json").read_text("utf-8")
+        for word in ("sourdough", "youtube", '"worn"', '"sites"'):
+            self.assertNotIn(word, saved)
 
     def test_hidden_names_never_reach_the_file(self):
         html = self.make("--hide-names", "--no-save")
         for name, phone, email, *_ in demo.FRIENDS:
             for secret in (name, name.split()[0], phone[-4:], email):
                 if secret:
-                    self.assertNotRegex(html.split("<main")[1], r"\b%s\b" % re.escape(secret))
-        self.assertNotIn("Soup Club", html)
+                    self.assertNotRegex(html.split('id="data">')[1].split("</script>")[0], r"\b%s\b" % re.escape(secret))
+        for private in ("Soup Club", "sourdough", "spotify"):
+            self.assertNotIn(private, html)
         self.assertIn("Friend 1", html)
         self.assertFalse((self.folder / "history").exists())
 
     def test_names_are_escaped(self):
-        with mock.patch.object(demo, "FRIENDS", [("<img src=x>{{SCRIPT}}", *demo.FRIENDS[0][1:])] + demo.FRIENDS[1:]):
+        with mock.patch.object(demo, "FRIENDS", [("</script><img src=x>{{SCRIPT}}", *demo.FRIENDS[0][1:])] + demo.FRIENDS[1:]):
             html = self.make()
         self.assertNotIn("<img", html)
 
@@ -270,8 +357,9 @@ class Report(Case):
                 if file.is_file():
                     file.unlink()
             html = self.make("--no-save", year=year, now=now)
-            self.assertIn("<h1>%d</h1>" % year, html)
-            self.assertEqual("so far" in html, year == now.year)
+            story = self.story(html)
+            self.assertEqual(story["year"], year)
+            self.assertEqual([p["so_far"] for p in story["pages"] if p["kind"] == "years"], [year == now.year])
 
     def test_future_year(self):
         with contextlib.redirect_stdout(io.StringIO()):
@@ -289,8 +377,15 @@ class Colors(unittest.TestCase):
             high, low = sorted((light(a), light(b)), reverse=True)
             return (high + .05) / (low + .05)
 
-        for name, fields in THEMES.items():
-            for field in fields:
+        for color in [*PEOPLE, OTHERS, GROUPS]:
+            self.assertGreaterEqual(ratio("#1c0d22", color), 4.5)
+        for name, theme in THEMES.items():
+            with self.subTest(theme=name):
+                self.assertGreaterEqual(ratio(LIGHT, theme["night"]), 7)
+                self.assertGreaterEqual(ratio(theme["ink"], theme["paper"]), 7)
+                for color in PEOPLE + [OTHERS]:
+                    self.assertGreaterEqual(ratio(color, theme["night"]), 3)
+            for field in theme["fields"]:
                 with self.subTest(theme=name, bg=field["bg"]):
                     self.assertGreaterEqual(ratio(field["ink"], field["bg"]), 4.5)
                     self.assertGreaterEqual(ratio(field["ink"], field["soft"]), 4.5)

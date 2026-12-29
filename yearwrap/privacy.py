@@ -1,5 +1,8 @@
 """Replaces people's and groups' names before a report is written."""
 
+# Your own words and the sites you share could give people away too.
+LEFT_OUT = ("worn", "sites")
+
 
 def hide_names(stats, past):
     """Copies of both with names swapped for 'Friend 1', 'Group 1' and so on.
@@ -17,7 +20,7 @@ def hide_names(stats, past):
 
     def walk(value):
         if isinstance(value, dict):
-            copy = {key: walk(item) for key, item in value.items()}
+            copy = {key: walk(item) for key, item in value.items() if key not in LEFT_OUT}
             if value.get("id") and "name" in value:
                 copy["name"] = label(value["id"])
             return copy

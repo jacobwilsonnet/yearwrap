@@ -10,11 +10,13 @@ A source is a class with:
                  Must include "total", "daily" ({iso date: n}) and "since"
                  (iso date when the data starts late in the year, else None).
                  Give people as {"id", "name"} so that --hide-names can find them.
-  slides(stats, past, look)
-                 that source's slides, built with yearwrap.slides
+  scenes(stats, past, look)
+                 that source's pages, as a list of dicts. "kind" names a page
+                 drawn in assets/scenes.js; the rest is the data it shows
   close()
 
-To add one, write the class and list it here. Nothing else needs to change.
+To add one, write the class and list it here. Its pages can reuse any
+kind in assets/scenes.js, or add one there.
 """
 
 from yearwrap.sources.calls import Calls
