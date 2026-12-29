@@ -7,6 +7,8 @@
 
 ![Three pages of a yearwrap report playing side by side: dots rearranging into charts, a clock wiping the screen, and a race between friends that ends in a pile of bubbles](docs/demo.gif)
 
+### [Try the live demo](https://jacobwilsonnet.github.io/yearwrap/)
+
 Yearwrap reads the Messages app, your call and FaceTime history and your contacts, then writes one HTML file to tap through. It works for any year you still have data for. Nothing leaves your Mac.
 
 *Everyone in these pictures is invented.*
