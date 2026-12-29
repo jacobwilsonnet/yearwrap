@@ -13,7 +13,7 @@ import tempfile
 from datetime import datetime
 from pathlib import Path
 
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import TimeoutError, sync_playwright
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from yearwrap import cli  # noqa: E402
@@ -51,11 +51,16 @@ def check(browser, report, problems):
             problems.append(where + "didn't open")
         problems += [where + "text out of place: " + text for text in page.evaluate(OUTSIDE)]
         page.evaluate("document.getElementById('save').disabled = false")  # no need to wait for "Saved" to clear
-        with page.expect_download() as download:
-            page.click("#save")
-        size = struct.unpack(">II", Path(download.value.path()).read_bytes()[16:24])
-        if size != (1080, 1920):
-            problems.append(where + "saved as %d by %d" % size)
+        try:
+            with page.expect_download() as download:
+                page.click("#save")
+            size = struct.unpack(">II", Path(download.value.path()).read_bytes()[16:24])
+            if size != (1080, 1920):
+                problems.append(where + "saved as %d by %d" % size)
+        except TimeoutError:
+            problems.append(where + "no image; the button says '%s'" % page.inner_text("#save"))
+            break
+        page.wait_for_timeout(200)  # Chromium drops downloads after ten in a second
         page.keyboard.press("ArrowRight")
     page.close()
 
