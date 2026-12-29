@@ -100,7 +100,7 @@ const scenes = {
       },
     };
   },
-  bubbles: page => ({ surface: Bubbles, hold: 7, html: title(page.title) + `<p style="top:${page.title.length > 24 ? 98 : 68}px">${esc(page.line)}</p>` }),
+  bubbles: page => ({ surface: Bubbles, hold: 7, html: title(page.title) + `<p style="top:${page.title.length > 21 ? 98 : 68}px">${esc(page.line)}</p>` }),
   colors: page => ({
     surface: Bubbles, hold: 6.5,
     html: title('Blue or green') + [[page.blue, 'iMessage', 28], [page.green, 'SMS and RCS', 200]].map(([n, name, x]) =>

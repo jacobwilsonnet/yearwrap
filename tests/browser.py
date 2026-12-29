@@ -26,6 +26,8 @@ OUTSIDE = """() => {
     for (const box of range.getClientRects())
       if (walker.currentNode.data.trim() && (box.left < stage.left || box.right > stage.right + 1 || box.bottom > stage.bottom + 1)) found.push(walker.currentNode.data);
   }
+  const box = selector => page.querySelector(selector)?.getBoundingClientRect(), title = box('.title'), next = box('.title + p, .title + .stack');
+  if (title && next && next.top < title.bottom - 1 && next.bottom > title.top) found.push('under the title');
   return found;
 }"""
 
@@ -47,7 +49,7 @@ def check(browser, report, problems):
         where = "page %d: " % number
         if page.evaluate("location.hash") != "#%d" % number:
             problems.append(where + "didn't open")
-        problems += [where + "text outside: " + text for text in page.evaluate(OUTSIDE)]
+        problems += [where + "text out of place: " + text for text in page.evaluate(OUTSIDE)]
         page.evaluate("document.getElementById('save').disabled = false")  # no need to wait for "Saved" to clear
         with page.expect_download() as download:
             page.click("#save")

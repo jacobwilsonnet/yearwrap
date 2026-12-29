@@ -43,7 +43,7 @@ def _people(s, look):
         return None
     often = max(s["people"], key=lambda p: p["calls"])
     line = "Bigger bubble, more time. You talked to %s most often, %s." % (first_name(often), plural(often["calls"], "time"))
-    return {"kind": "bubbles", "title": "Your top people on calls", "line": line, "bubbles": [
+    return {"kind": "bubbles", "title": "Top people on calls", "line": line, "bubbles": [
         {"label": first_name(p, 14), "n": p["seconds"], "value": duration(p["seconds"]),
          "color": look.colors.get(p["id"], 5) if look.colors else i} for i, p in enumerate(people)]}
 
