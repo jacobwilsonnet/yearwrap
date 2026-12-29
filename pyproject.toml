@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "yearwrap"
+description = "Your year in messages and calls, as an animated story made on your own Mac"
+readme = "README.md"
+requires-python = ">=3.9"
+license = { text = "MIT AND OFL-1.1" }
+classifiers = ["Environment :: Console", "Operating System :: MacOS", "Programming Language :: Python :: 3"]
+dynamic = ["version"]
+
+[project.urls]
+Homepage = "https://github.com/jacobwilsonnet/yearwrap"
+Issues = "https://github.com/jacobwilsonnet/yearwrap/issues"
+
+[project.scripts]
+yearwrap = "yearwrap.cli:main"
+
+[tool.setuptools.dynamic]
+version = { attr = "yearwrap.__version__" }
+
+[tool.setuptools.packages.find]
+include = ["yearwrap*"]
+
+[tool.setuptools.package-data]
+yearwrap = ["assets/*"]

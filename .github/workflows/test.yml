@@ -1,0 +1,44 @@
+name: Tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  python:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, python: "3.9" }
+          - { os: ubuntu-latest, python: "3.14" }
+          - { os: macos-latest, python: "3.14" }
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: ${{ matrix.python }}
+      - run: python -m unittest
+      - name: The Python that comes with Apple's tools
+        if: runner.os == 'macOS'
+        run: /usr/bin/python3 -m unittest
+      - name: Installs as a command
+        run: |
+          python -m pip install --quiet .
+          cd "$RUNNER_TEMP" && yearwrap --demo --no-open
+      - name: Runs as one file
+        run: |
+          python build.py
+          cd "$RUNNER_TEMP" && python "$GITHUB_WORKSPACE/dist/yearwrap.pyz" --demo --no-open
+  browsers:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.14"
+      - run: python -m pip install --quiet playwright==1.66.1
+      - run: python -m playwright install chromium webkit
+      - run: python tests/browser.py chromium webkit

@@ -3,6 +3,7 @@ import io
 import json
 import os
 import re
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -360,6 +361,41 @@ class Report(Case):
             story = self.story(html)
             self.assertEqual(story["year"], year)
             self.assertEqual([p["so_far"] for p in story["pages"] if p["kind"] == "years"], [year == now.year])
+
+    def test_one_unreadable_source_is_left_out(self):
+        demo.build(self.folder, 2026, NOW)
+        db = sqlite3.connect(str(self.folder / "CallHistory.storedata"))
+        db.execute("ALTER TABLE ZCALLRECORD RENAME TO ZSOMETHINGNEW")
+        db.commit()
+        db.close()
+        code, said, html = self.run_cli()
+        self.assertEqual(code, 0)
+        self.assertIn("Calls and FaceTime: couldn't be read", said)
+        kinds = {page["kind"] for page in self.story(html)["pages"]}
+        self.assertIn("total", kinds)
+        self.assertNotIn("calls", kinds)
+
+    def test_nothing_readable(self):
+        for name in ("chat.db", "CallHistory.storedata"):
+            (self.folder / name).write_text("this is not a database, just some text")
+        code, said, _ = self.run_cli()
+        self.assertEqual(code, 1)
+        self.assertIn("couldn't be read", said)
+
+    def test_unwritable_output(self):
+        demo.build(self.folder, 2026, NOW)
+        (self.folder / "file").write_text("")
+        code, said, _ = self.run_cli("-o", str(self.folder / "file" / "report.html"))
+        self.assertEqual(code, 1)
+        self.assertIn("Couldn't finish", said)
+
+    def run_cli(self, *extra):
+        out, said = self.folder / "out.html", io.StringIO()
+        with contextlib.redirect_stdout(said):
+            code = cli.main(["--year", "2026", "--no-open", "-o", str(out), "--messages-db", str(self.folder / "chat.db"),
+                             "--calls-db", str(self.folder / "CallHistory.storedata"), "--contacts-dir", str(self.folder),
+                             "--history-dir", str(self.folder / "history"), *extra], NOW)
+        return code, said.getvalue(), out.read_text("utf-8") if out.exists() else ""
 
     def test_future_year(self):
         with contextlib.redirect_stdout(io.StringIO()):

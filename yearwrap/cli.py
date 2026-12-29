@@ -1,6 +1,7 @@
 """The command line."""
 
 import argparse
+import sqlite3
 import subprocess
 import sys
 import tempfile
@@ -19,6 +20,7 @@ from yearwrap.themes import THEMES, theme_for
 
 CONTACTS = "~/Library/Application Support/AddressBook"
 YEARS_BACK = 4
+ISSUES = "https://github.com/jacobwilsonnet/yearwrap/issues"
 FULL_DISK_ACCESS = "x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles"
 
 
@@ -44,6 +46,18 @@ def parser():
 
 def main(argv=None, now=None):
     options = parser().parse_args(argv)
+    try:
+        return start(options, now)
+    except KeyboardInterrupt:
+        print("\nStopped.")
+        return 130
+    except OSError as error:
+        where = " (%s)" % error.filename if error.filename else ""
+        print("\nCouldn't finish: %s%s" % (error.strerror or error, where))
+        return 1
+
+
+def start(options, now=None):
     now = now or datetime.now()
     year = options.year or default_year(now)
     if not 2001 <= year <= now.year:
@@ -75,7 +89,14 @@ def open_sources(options):
         except AccessDenied:
             print("  %s: macOS blocked access" % source.title)
             denied = True
+        except sqlite3.Error as error:
+            unreadable(source, error)
     return sources, denied
+
+
+def unreadable(source, error):
+    print("  %s: couldn't be read, so it's left out (%s)" % (source.title, error))
+    print("    If this keeps happening, please report it: %s" % ISSUES)
 
 
 def explain_access():
@@ -112,15 +133,33 @@ def run(options, year, now):
             source.close()
 
 
+def progress(text=""):
+    """A line that the next one replaces. Only shown to a person at a terminal."""
+    if sys.stdout.isatty():
+        print("\r\033[K" + (text and "  " + text), end="", flush=True)
+
+
 def report(options, year, now, sources, contacts):
     history = History(options.history_dir)
 
     def read(which):
         period = Period(which, now)
-        found = {source.id: source.collect(period, contacts) for source in sources}
+        progress("Reading %d..." % which)
+        found = {}
+        for source in list(sources):
+            try:
+                found[source.id] = source.collect(period, contacts)
+            except sqlite3.Error as error:  # Apple changes these databases now and then
+                progress()
+                unreadable(source, error)
+                sources.remove(source)
+                source.close()
+        progress()
         return {key: stats for key, stats in found.items() if stats}
 
     live = read(year)
+    if not sources:
+        return 1
     # Data deleted since an earlier run is still in that run's saved totals.
     wanted = {source.id for source in sources}
     stats = {key: s for key, s in history.merge(year, live).items() if key in wanted}

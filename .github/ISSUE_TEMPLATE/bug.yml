@@ -1,0 +1,23 @@
+name: Something's wrong
+description: An error, a number that looks off, or a page that looks broken
+body:
+  - type: markdown
+    attributes:
+      value: "**Issues are public.** Please leave out names, phone numbers, messages and your report file. `--hide-names` or `--demo` makes safer screenshots."
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: output
+    attributes:
+      label: What the terminal printed
+      render: text
+  - type: input
+    id: versions
+    attributes:
+      label: macOS version, browser, and `yearwrap --version`
+    validations:
+      required: true

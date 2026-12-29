@@ -142,7 +142,7 @@ class Messages:
         if period.year in self._years:
             return self._years.pop(period.year)
         chats, media = self._chats(contacts), self._attachments()
-        messages, reactions, seen, own = [], [], set(), set()
+        messages, reactions, seen, addresses = [], [], set(), set()
         names, vocabulary = {}, Counter()
         for (row, when, mine, plain, blob, kind, emoji, item, me, service, edited, retracted,
              chat) in self._rows(period):
@@ -150,7 +150,7 @@ class Messages:
                 continue
             seen.add(row)
             if me:
-                own.add(contacts.person(me)["id"])
+                addresses.add(me)
             if item:  # someone joined, left or renamed the group
                 continue
             person, group = chats[chat]
@@ -179,6 +179,7 @@ class Messages:
             messages.append(message)
 
         # Leave out notes to yourself, and unknown senders you never answered.
+        own = {contacts.person(address)["id"] for address in addresses}
         answered = {m.person for m in messages if m.mine}
 
         def real(person_id):

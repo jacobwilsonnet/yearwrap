@@ -1,0 +1,24 @@
+# Pushing a tag such as v1.0.0 publishes yearwrap.pyz with that version's notes from CHANGELOG.md.
+name: Release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Test and build
+        run: |
+          /usr/bin/python3 -m unittest
+          /usr/bin/python3 build.py
+          test "$(/usr/bin/python3 dist/yearwrap.pyz --version)" = "yearwrap ${GITHUB_REF_NAME#v}"
+          awk -v v="## ${GITHUB_REF_NAME#v}" '$0 == v {on=1; next} /^## /{on=0} on' CHANGELOG.md > notes.md
+          test -s notes.md
+          cd dist && shasum -a 256 yearwrap.pyz > yearwrap.pyz.sha256
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/yearwrap.pyz dist/yearwrap.pyz.sha256 --verify-tag --title "yearwrap ${GITHUB_REF_NAME#v}" --notes-file notes.md
