@@ -60,4 +60,5 @@ Python writes the pages as plain data. The browser draws them, and escapes every
 
 1. Change the version in `yearwrap/__init__.py` and add its notes to `CHANGELOG.md`.
 2. If pages changed, run `python docs/images.py` to remake the README pictures.
-3. Push a tag such as `v1.1.0`. GitHub tests it, builds `yearwrap.pyz` and publishes the release.
+3. Push to `main` and wait for the tests. This also updates the live demo.
+4. Push a tag such as `v1.1.0`. GitHub tests it, builds `yearwrap.pyz` and publishes the release.

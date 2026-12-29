@@ -82,6 +82,28 @@ def main():
             % (GAP, BACK, GAP, WIDE, "".join("<img width=%d height=%d src=%s>" % (WIDE, TALL, shot.name) for shot in shots)))
         sheet.goto((folder / "sheet.html").as_uri())
         sheet.screenshot(path=HERE / "pages.png")
+
+        # The picture that shows when someone shares a link to the repo.
+        card = browser.new_page(viewport={"width": 1280, "height": 640})
+        phones = []
+        for number, kind in enumerate(["total", "bubbles", "typing"]):
+            page = open_page(browser, report, WIDE, TALL, scale=1.5, motion="reduce", at=kinds.index(kind) + 1)
+            page.wait_for_timeout(300)
+            page.screenshot(path=folder / ("card-%d.png" % number), clip={"x": 0, "y": 22, "width": WIDE, "height": TALL})
+            page.close()
+            phones.append("<img src=card-%d.png style='position:absolute;width:%dpx;left:%dpx;top:%dpx'>"
+                          % (number, WIDE, 500 + number * 256, 62 + (number % 2) * 88))
+        (folder / "gabarito.woff2").write_bytes((HERE.parent / "yearwrap/assets/gabarito-latin.woff2").read_bytes())
+        (folder / "card.html").write_text(
+            "<style>@font-face{font-family:G;src:url(gabarito.woff2);font-weight:400 900}</style>"
+            "<body style='margin:0;overflow:hidden;background:%s;color:#fff3f8;font-family:G'>%s"
+            "<div style='position:absolute;left:64px;top:186px;width:400px'>"
+            "<div style='font-size:92px;font-weight:900;line-height:1;margin-left:-4px'>yearwrap</div>"
+            "<div style='font-size:35px;font-weight:600;line-height:1.22;margin-top:22px'>Your year in messages and calls, made on your own Mac</div>"
+            "</div>" % (BACK, "".join(phones)))
+        card.goto((folder / "card.html").as_uri())
+        card.evaluate("document.fonts.ready.then(() => true)")
+        card.screenshot(path=HERE / "social.png")
         browser.close()
 
 
